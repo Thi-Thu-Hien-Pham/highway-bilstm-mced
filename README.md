@@ -2,7 +2,7 @@
 
 Official training, validation, hyperparameter optimization, and testing source code for:
 
-> **Multi-Cancer Early Detection and Tissue-of-Origin Classification via Highway-BiLSTM Networks with Multi-Head Attention on Circulating Serum miRNomes**  
+> **Highway-BiLSTM Attention Networks for Pan-Cancer Detection and Localization from Serum miRNomes**  
 > Thanh-Hai Le, Quoc-Thinh Dinh, Cheng-Yang Liu, Quoc-Hung Phan, Chan-Khon Huynh, and Thi-Thu-Hien Pham
 
 > **Repository Scope:** This repository contains **only** the reproducible source code, configurations, biomarker lists, and supplementary tables for data preparation, model training, validation, hyperparameter optimization, and testing. Scripts for generating manuscript documents and publication figures are intentionally excluded.
@@ -37,6 +37,7 @@ highway-bilstm-mced/
 │   ├── anova_top150_mirnas.csv          # Full list of 150 ANOVA-selected miRNAs & 30 tokens (Table S1)
 │   ├── rule_24_pairs.csv                # Complete 24 pairwise miRNA diagnostic rules (Table S2)
 │   ├── best_hyperparameters.json        # Optimal Optuna TPE configuration (Table 2)
+│   ├── target_genes_32.json             # 32 Figure 9A target genes & 12 curated Reactome v99 IDs (Table 6)
 │   ├── gpl21263_mimat_to_mirna.json     # GPL21263 MIMAT probe -> mature hsa-miR-* mapping (2,550 probes)
 │   └── rules_24.json                    # Machine-readable rules & 3 invariant internal controls
 ├── src/highway_bilstm/
@@ -49,6 +50,7 @@ highway-bilstm-mced/
 │   │   └── external.py                  # 4 external GPL21263 GEO downloaders, parsers, healthy/benign subgroups
 │   ├── models/
 │   │   ├── highway_bilstm.py            # Dual-stream HighwayBiLSTM + Multi-Head / Additive Attention
+│   │   ├── tabular_mlp.py               # Stream-B-only dense tabular MLP baseline (StreamBHighwayMLP)
 │   │   ├── rule_bilstm.py               # 24-rule RuleChainingBiLSTM
 │   │   └── baselines.py                 # 4-rule miRBiT & 24-rule prespecified score classifier (>= 9/24)
 │   └── evaluation/
@@ -59,10 +61,13 @@ highway-bilstm-mced/
 │   ├── train_task1_highway_bilstm.py    # Task 1: 150-feature dual-stream HighwayBiLSTM binary classifier
 │   ├── train_task2_too_baseline.py      # Task 2: Baseline 13-class HighwayBiLSTM (reproduces Table 4)
 │   ├── optimize_task2_optuna.py         # Task 2: 20-trial Optuna TPE search & weighted retraining
+│   ├── benchmark_tabular_baselines.py   # Table 3: XGBoost, LightGBM, CatBoost, TabNet, Tabular MLP, 5-fold CV & matched control
+│   ├── run_reactome_enrichment.py       # Table 6: Reactome v99 pathway over-representation analysis (32 target genes)
 │   ├── evaluate_external_binary.py      # External zero-shot binary validation (reproduces Table 5)
 │   └── evaluate_external_too.py         # External zero-shot 13-class TOO validation (N = 3,543 cancers)
 ├── supplementary/
-│   └── Supplementary_Material.docx      # Tables S1 (150 miRNAs), S2 (24 rules), S3 (TNM stages & benign controls)
+│   ├── Supplementary_Material.docx      # Tables S1 (150 miRNAs), S2 (24 rules), S3 (TNM stages & benign controls)
+│   └── Supplementary_Material.pdf       # Rendered PDF copy of Supplementary Materials
 ├── tests/                               # Pytest unit tests
 ├── requirements.txt
 └── pyproject.toml
@@ -118,7 +123,7 @@ python scripts/prepare_data.py \
 
 ---
 
-## Reproducing Manuscript Results (Tables 1–5)
+## Reproducing Manuscript Results (Tables 1–6)
 
 Running `scripts/optimize_task2_optuna.py` also writes `outputs/task2_optuna/anova_tokenization_mapping.csv` from the Task 2 tuning split (`N = 6,745`, matching `configs/anova_top150_mirnas.csv`, Table 1, and Supplementary Table S1) along with `best_hyperparameters.json` (Table 2).
 
@@ -151,6 +156,21 @@ python scripts/optimize_task2_optuna.py \
   --output-dir outputs/task2_optuna
 # Or retrain directly from the optimal Table 2 hyperparameters:
 python scripts/optimize_task2_optuna.py --skip-search --config configs/best_hyperparameters.json --npz data_cache/full_mirnome_matrix.npz --output-dir outputs/task2_optuna
+# 5. Table 3 — Direct tabular baselines, strict in-fold 5-fold CV & matched Highway-BiLSTM control
+#    (Downloads & parses GSE211692_processed_data_matrix.txt.gz automatically if NPZ is missing)
+python scripts/benchmark_tabular_baselines.py \
+  --cache-dir data_cache \
+  --npz data_cache/gse211692_processed.npz \
+  --output-dir outputs/tabular_baselines
+```
+
+### Reproduce Table 6 — Reactome Pathway Over-Representation Analysis (32 Target Genes)
+
+```bash
+# Queries Reactome Pathway Knowledgebase (https://reactome.org/license | https://reactome.org/cite)
+python scripts/run_reactome_enrichment.py \
+  --genes-json configs/target_genes_32.json \
+  --output-dir outputs/reactome
 ```
 
 ### Reproduce Table 4 — Per-Class 13-Cancer TOO Performance (`N_test = 1,985`)
@@ -191,9 +211,18 @@ python scripts/evaluate_external_too.py \
 | **150-Feature Highway-BiLSTM** | Task 1 (`3,238`) | **98.24%** | **99.75%** | **95.81%** (`99.65%` / `56.76%`) | — | **0.9970** |
 | **24-Rule BiLSTM** | Task 1 (`3,238`) | 96.70% | 98.15% (`99.10%` Stage 0–II) | 94.35% (`99.65%` / `40.54%`) | 0.9734 | 0.9951 |
 | **4-Rule miRBiT (Rerun)** | Task 1 (`3,238`) | 96.20% | 99.50% | 90.89% | — | — |
+| **XGBoost** *(GEO processed matrix)* | Task 1 (`3,238`) / Task 2 (`1,985`) | 98.33% / 81.46% | 99.70% | 96.17% (`99.82%` / `63.49%`) | 0.8084 / 0.7833 | 0.9978 / 0.9831 |
+| **LightGBM** *(GEO processed matrix)* | Task 1 (`3,238`) / Task 2 (`1,985`) | 98.33% / 81.76% | 99.80% | 96.01% (`99.82%` / `61.90%`) | 0.8111 / 0.7831 | 0.9978 / 0.9809 |
+| **CatBoost** *(GEO processed matrix)* | Task 1 (`3,238`) / Task 2 (`1,985`) | 98.36% / 80.05% | 99.75% | 96.17% (`99.82%` / `63.49%`) | 0.7925 / 0.7634 | 0.9979 / 0.9829 |
+| **TabNet** *(GEO processed matrix)* | Task 1 (`3,238`) / Task 2 (`1,985`) | 97.78% / 84.18% | 98.99% | 95.85% (`99.82%` / `60.32%`) | 0.8413 / 0.8211 | 0.9953 / 0.9850 |
+| **Tabular MLP (Stream-B-Only)** *(processed)* | Task 1 (`3,238`) / Task 2 (`1,985`) | 97.99% / 87.86% | 99.24% | 96.01% (`99.91%` / `61.11%`) | 0.8773 / 0.8634 | 0.9960 / 0.9901 |
+| **Highway-BiLSTM (Matched Ctrl)** *(processed)* | Task 2 (`1,985`, `d_h=128`, 35 ep) | **88.46%** | **89.73%** (Stage 0–II Acc) | — | **0.8831 / 0.8734** | **0.9900** |
 | **Naive Rule-Chaining BiLSTM** | Task 2 (`1,985`) | 45.65% | — | — | 0.4300 / 0.3910 | — |
-| **Baseline Highway-BiLSTM** | Task 2 (`1,985`) | 92.29% | 92.90% (Stage 0–II Acc) | >98.1% OvR across 13 classes | 0.9224 / 0.9097 | 0.9858 |
-| **Optuna Highway-BiLSTM** | Task 2 (`1,985`) | **92.34%** | **92.82%** (Stage 0–II Acc) | — | **0.9241** / **0.9119** | **0.9966** |
+| **Baseline Highway-BiLSTM** *(`RAW.tar`)* | Task 2 (`1,985`) | 92.29% | 92.90% (Stage 0–II Acc) | >98.1% OvR across 13 classes | 0.9224 / 0.9097 | 0.9858 |
+| **Optuna Highway-BiLSTM** *(`RAW.tar`)* | Task 2 (`1,985`) | **92.34%** | **92.82%** (Stage 0–II Acc) | — | **0.9241 / 0.9119** | **0.9966** |
+
+> **Task 2 Strict In-Fold 5-Fold Stratified CV (`N = 7,936`, GEO processed matrix):** XGBoost `79.79% ± 0.55%`, LightGBM `80.04% ± 0.86%`, Tabular MLP (Stream-B-only) `87.53% ± 0.42%`.  
+> **Table 6 Reactome v99 ORA (`32` target genes, `0` unmapped, `449` enriched pathways at BH-FDR `< 0.05`):** Key enriched axes include **RTK / Growth Factor & PI3K–AKT–mTOR** (`R-HSA-5663202`, FDR `1.04×10⁻¹⁴`; `R-HSA-2219528`, FDR `5.16×10⁻¹⁰`; `R-HSA-9006934`, FDR `1.45×10⁻⁸`), **Immune / Benign-Inflammation Boundary** (`R-HSA-6785807` IL-4/IL-13, `R-HSA-449147` Interleukins, `R-HSA-1280215` Cytokines; all FDR `1.04×10⁻¹⁴`), **TP53 / Apoptosis** (`R-HSA-109581`, FDR `7.54×10⁻⁸`; `R-HSA-3700989`, FDR `1.89×10⁻⁷`), and **Lineage Transcription** (`R-HSA-8878159` RUNX3, FDR `1.04×10⁻¹⁴`; `R-HSA-8864260` TFAP2/AP-2, FDR `8.50×10⁻¹¹`). Reactome terms: https://reactome.org/license and https://reactome.org/cite.
 
 | External GEO Cohort (`GPL21263`) | Composition | `N` | ROC-AUC | Acc (`>=9/24`) | Sens | Combined Spec | Healthy Spec | Benign Spec |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |

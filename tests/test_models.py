@@ -14,6 +14,7 @@ from highway_bilstm.constants import MIRBIT_PAIRS, RULE_PAIRS
 from highway_bilstm.models.baselines import MiRBiTBaseline, RuleScoreClassifier
 from highway_bilstm.models.highway_bilstm import AttentionModule, HighwayBiLSTM
 from highway_bilstm.models.rule_bilstm import RuleChainingBiLSTM
+from highway_bilstm.models.tabular_mlp import StreamBHighwayMLP
 
 
 @pytest.mark.parametrize("attn_type,num_heads", [("additive", 1), ("multihead", 8)])
@@ -105,3 +106,24 @@ def test_rule_baselines_mirbit_and_score_classifier() -> None:
     scores = rc.score(df_rc)
     np.testing.assert_allclose(scores, [10.0 / 24.0, 0.0], rtol=1e-5)
     np.testing.assert_array_equal(rc.predict(df_rc), [1, 0])
+
+
+@pytest.mark.parametrize("out_dim", [1, 13])
+def test_stream_b_highway_mlp_forward_and_backward(out_dim: int) -> None:
+    model = StreamBHighwayMLP(in_dim=150, out_dim=out_dim, hidden_dim=64, dropout=0.15)
+    x = torch.randn(8, 150)
+    logits = model(x)
+    assert logits.shape == (8, out_dim)
+    logits.sum().backward()
+    assert any(p.grad is not None for p in model.parameters())
+
+
+def test_target_genes_32_config() -> None:
+    cfg_path = Path(__file__).resolve().parents[1] / "configs" / "target_genes_32.json"
+    with open(cfg_path, "r", encoding="utf-8") as f:
+        cfg = json.load(f)
+    genes = cfg["genes"]
+    pathways = cfg["curated_pathways"]
+    assert len(genes) == 32 and len(set(genes)) == 32
+    assert len(pathways) == 12
+    assert all(p["stId"].startswith("R-HSA-") for p in pathways)

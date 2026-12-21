@@ -9,6 +9,7 @@
 /outputs/
 /results/
 /checkpoints/
+/catboost_info/
 *.pt
 *.pth
 

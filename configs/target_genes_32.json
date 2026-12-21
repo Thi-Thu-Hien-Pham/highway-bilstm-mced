@@ -1,0 +1,24 @@
+{
+  "description": "32 catalogued oncogenic and tumor-suppressor target genes linked to the 28 key discriminatory circulating microRNAs (Fig. 9A) and the 12 curated non-redundant Reactome v99 pathways reported in Table 6.",
+  "source_database": "Reactome Pathway Knowledgebase (v99, Homo sapiens)",
+  "genes": [
+    "TP53", "PTEN", "BCL2", "VEGFA", "EGFR", "MYC", "CCND1", "CDK4",
+    "CDK6", "PIK3CA", "KRAS", "AKT1", "CDKN1A", "MCL1", "DNMT3A", "DNMT3B",
+    "SMAD4", "FAS", "STAT3", "MET", "ERBB2", "MTOR", "CTNNB1", "RUNX1",
+    "FOXO1", "HIF1A", "TGFBR2", "CASP3", "BCL2L1", "MDM2", "ZEB1", "ZEB2"
+  ],
+  "curated_pathways": [
+    {"stId": "R-HSA-5663202", "axis": "RTK / Growth factor"},
+    {"stId": "R-HSA-9006934", "axis": "RTK / Growth factor"},
+    {"stId": "R-HSA-2219528", "axis": "PI3K-AKT-mTOR"},
+    {"stId": "R-HSA-1257604", "axis": "PI3K-AKT-mTOR"},
+    {"stId": "R-HSA-194138",  "axis": "Angiogenesis / TME"},
+    {"stId": "R-HSA-6785807", "axis": "Immune / inflammation"},
+    {"stId": "R-HSA-449147",  "axis": "Immune / inflammation"},
+    {"stId": "R-HSA-1280215", "axis": "Immune / inflammation"},
+    {"stId": "R-HSA-3700989", "axis": "TP53 / apoptosis"},
+    {"stId": "R-HSA-109581",  "axis": "TP53 / apoptosis"},
+    {"stId": "R-HSA-8878159", "axis": "Lineage transcription"},
+    {"stId": "R-HSA-8864260", "axis": "Lineage transcription"}
+  ]
+}

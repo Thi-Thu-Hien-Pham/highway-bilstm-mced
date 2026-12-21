@@ -22,6 +22,39 @@ GSE211692_RAW_TAR_URL = (
     "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE211nnn/GSE211692/suppl/"
     "GSE211692_RAW.tar"
 )
+GSE211692_PROCESSED_MATRIX_URL = (
+    "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE211nnn/GSE211692/suppl/"
+    "GSE211692_processed_data_matrix.txt.gz"
+)
+
+_DISEASE_STATE_MAP: dict[str, tuple[str, str]] = {
+    "no cancer": ("VOL", "non_cancer"),
+    "lung cancer": ("LK", "cancer"),
+    "colorectal cancer": ("CC", "cancer"),
+    "gastric cancer": ("GC", "cancer"),
+    "prostate cancer": ("PR", "cancer"),
+    "pancreatic cancer": ("PC", "cancer"),
+    "breast cancer": ("BC", "cancer"),
+    "esophageal squamous cell cancer": ("EC", "cancer"),
+    "biliary tract cancer": ("BT", "cancer"),
+    "ovarian cancer": ("OV", "cancer"),
+    "bladder cancer": ("BL", "cancer"),
+    "hepatocellular cancer": ("HC", "cancer"),
+    "bone and soft tissue sarcomas": ("SA", "cancer"),
+    "sarcoma": ("SA", "cancer"),
+    "intraparenchymal brain tumors": ("GL", "cancer"),
+    "glioma": ("GL", "cancer"),
+    "benign disease in the bone and soft tissue": ("SA_benign", "non_cancer"),
+    "benign bone/soft tissue disease": ("SA_benign", "non_cancer"),
+    "benign disease in the prostate": ("PR_benign", "non_cancer"),
+    "benign prostate disease": ("PR_benign", "non_cancer"),
+    "extraparenchymal brain tumor and benign disease in the brain": ("GL_benign", "non_cancer"),
+    "benign brain disease": ("GL_benign", "non_cancer"),
+    "benign disease in the ovary": ("OV_benign", "non_cancer"),
+    "benign ovarian disease": ("OV_benign", "non_cancer"),
+    "benign disease in the breast": ("BC_benign", "non_cancer"),
+    "benign breast disease": ("BC_benign", "non_cancer"),
+}
 
 
 def _download_file(url: str, dest: Path) -> Path:
@@ -41,8 +74,9 @@ def _download_file(url: str, dest: Path) -> Path:
 def download_discovery_cohort(
     output_dir: str | Path,
     download_raw_tar: bool = False,
+    download_processed_matrix: bool = False,
 ) -> dict[str, Path]:
-    """Download GSE211692 series matrix (and optionally raw TAR archive) from NCBI GEO."""
+    """Download GSE211692 series matrix (and optionally raw TAR or processed matrix) from NCBI GEO."""
     out_dir = Path(output_dir)
     downloaded: dict[str, Path] = {
         "series_matrix": _download_file(
@@ -54,6 +88,11 @@ def download_discovery_cohort(
         downloaded["raw_tar"] = _download_file(
             GSE211692_RAW_TAR_URL,
             out_dir / "GSE211692_RAW.tar",
+        )
+    if download_processed_matrix:
+        downloaded["processed_matrix"] = _download_file(
+            GSE211692_PROCESSED_MATRIX_URL,
+            out_dir / "GSE211692_processed_data_matrix.txt.gz",
         )
     return downloaded
 
@@ -275,6 +314,86 @@ def load_full_mirnome_npz(
         data["binary_classes"],
         list(data["mirna_names"]),
     )
+
+
+def extract_processed_mirnome(
+    series_matrix_gz: str | Path,
+    processed_matrix_gz: str | Path,
+    output_npz: str | Path,
+) -> Path:
+    """Parse the official GEO processed GSE211692 matrix and metadata into an NPZ archive.
+
+    Extracts all ``hsa-*`` microRNA rows (2,565 probes across 16,190 serum specimens)
+    aligned with standardized organ/control labels and TNM stages from the series matrix.
+    """
+    output_npz = Path(output_npz)
+    output_npz.parent.mkdir(parents=True, exist_ok=True)
+
+    ids: list[str] = []
+    titles: list[str] = []
+    disease_raw: list[str] = []
+    stage_raw: list[str] = []
+
+    with gzip.open(series_matrix_gz, "rt", encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            line = line.rstrip("\r\n")
+            if line.startswith("!Sample_geo_accession"):
+                ids = [x.strip('"') for x in line.split("\t")[1:]]
+            elif line.startswith("!Sample_title"):
+                titles = [x.strip('"') for x in line.split("\t")[1:]]
+            elif line.startswith("!Sample_characteristics_ch1"):
+                vals = [x.strip('"') for x in line.split("\t")[1:]]
+                first = vals[0].lower() if vals else ""
+                if first.startswith("disease state:"):
+                    disease_raw = [v.split(":", 1)[1].strip().lower() for v in vals]
+                elif first.startswith("stage:"):
+                    stage_raw = [v.split(":", 1)[1].strip() for v in vals]
+            elif line.startswith("!series_matrix_table_begin"):
+                break
+
+    meta_by_title: dict[str, tuple[str, str, str, str]] = {}
+    for sid, title, d_str, st_str in zip(ids, titles, disease_raw, stage_raw):
+        if d_str not in _DISEASE_STATE_MAP:
+            raise ValueError(f"Unmapped GSE211692 disease state: {d_str!r}")
+        org, bin_cls = _DISEASE_STATE_MAP[d_str]
+        meta_by_title[title] = (sid, org, bin_cls, _normalize_stage_token(st_str))
+
+    mirna_names: list[str] = []
+    rows: list[np.ndarray] = []
+    with gzip.open(processed_matrix_gz, "rt", encoding="utf-8", errors="ignore") as f:
+        header = f.readline().rstrip("\r\n").split("\t")
+        col_titles = [h.strip('"') for h in header[1:]]
+        n_cols = len(col_titles)
+        for line in f:
+            parts = line.rstrip("\r\n").split("\t")
+            name = parts[0].strip('"')
+            if not name.startswith("hsa-"):
+                continue
+            mirna_names.append(name)
+            rows.append(
+                np.fromiter(
+                    (float(x) if x else np.nan for x in parts[1:]),
+                    dtype=np.float32,
+                    count=n_cols,
+                )
+            )
+
+    matrix = np.vstack(rows).T
+    sample_ids = np.array([meta_by_title[t][0] for t in col_titles])
+    organs = np.array([meta_by_title[t][1] for t in col_titles])
+    binary_classes = np.array([meta_by_title[t][2] for t in col_titles])
+    stages = np.array([meta_by_title[t][3] for t in col_titles])
+
+    np.savez_compressed(
+        output_npz,
+        matrix=matrix,
+        sample_ids=sample_ids,
+        organs=organs,
+        binary_classes=binary_classes,
+        stages=stages,
+        mirna_names=np.array(mirna_names),
+    )
+    return output_npz
 
 
 def load_32_mirna_parquet(parquet_path: str | Path) -> pd.DataFrame:
