@@ -5,8 +5,7 @@ Official training, validation, hyperparameter optimization, and testing source c
 > **Highway-BiLSTM Attention Networks for Pan-Cancer Detection and Localization from Serum miRNomes**  
 > Thanh-Hai Le, Quoc-Thinh Dinh, Cheng-Yang Liu, Quoc-Hung Phan, Chan-Khon Huynh, and Thi-Thu-Hien Pham
 
-> **Repository Scope:** This repository contains **only** the reproducible source code, configurations, biomarker lists, and supplementary tables for data preparation, model training, validation, hyperparameter optimization, and testing. Scripts for generating manuscript documents and publication figures are intentionally excluded.
-
+> **Repository Scope:** This repository contains **only** the reproducible source code, configurations, biomarker lists, and supplementary tables for data preparation, model training, validation, hyperparameter optimization, and testing.
 ---
 
 ## Architecture Overview
